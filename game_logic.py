@@ -684,7 +684,6 @@ def analyze_ai_strategy(hand, context=None):
         target: 狙いの説明
         reasoning: 理由
     """
-    rivers = context.get("rivers", {}) if context else {}
     scores = context.get("scores") if context else None
     player_name = context.get("player") if context else None
     wall_count = context.get("wall_count", 70) if context else 70
