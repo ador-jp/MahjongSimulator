@@ -5,7 +5,7 @@
 - 勝率、流局率、平均得点差
 - 最善手率、平均 regret
 - 放銃率と回避可能回数
-- 各評価軸（シャンテン、受け入れ、ドラ、安全）の過小評価平均
+- シャンテンと安全度の過小評価平均
 """
 import json
 from pathlib import Path
@@ -27,7 +27,6 @@ furo_count = 0
 furo_possible = 0
 safety_under = []
 shanten_under = []
-accept_under = []
 
 def parse_line(line: str):
     return json.loads(line)
@@ -65,13 +64,6 @@ with LOG_PATH.open("r", encoding="utf-8") as f:
             # シャンテン過小評価は sh が 0 で best_comp_sh が正のとき
             if d.get("sh") == 0 and d.get("best_comp_sh", 0) > 0:
                 shanten_under.append(d.get("best_comp_sh", 0))
-            # 受け入れ過小評価
-            if d.get("comp_acc", 0) > d.get("best_comp_acc", 0):
-                accept_under.append(d.get("best_comp_acc", 0) - d.get("comp_acc", 0))
-            # ドラ過小評価（差分）
-            if d.get("comp_dora", 0) > d.get("best_comp_dora", 0):
-                # ここでは単純に差分を取ります（必要ならリストに追加）
-                pass
             # 安全度過小評価
             if d.get("comp_safety", 0) > d.get("best_comp_safety", 0):
                 safety_under.append(d.get("best_comp_safety", 0) - d.get("comp_safety", 0))
