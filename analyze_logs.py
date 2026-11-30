@@ -58,8 +58,7 @@ with LOG_PATH.open("r", encoding="utf-8") as f:
         # 放銃率集計 (loser が空でない場合)
         if entry.get("loser"):
             furo_possible += 1
-            if entry["loser"] != "":
-                furo_count += 1
+            furo_count += 1
         # 評価軸過小評価 (各 decision に含まれる comp_*）
         for d in entry.get("decisions", []):
             # シャンテン過小評価は sh が 0 で best_comp_sh が正のとき
