@@ -533,7 +533,7 @@ show_hover = st.sidebar.checkbox("🔍 牌ホバー情報を表示", value=False
 
 def _reset_game():
     for key in list(st.session_state):
-        if key not in {"app_mode", "coach_run"}:
+        if key not in {"app_mode", "coach_run", "coach_theme"}:
             del st.session_state[key]
 
 

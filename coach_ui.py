@@ -81,12 +81,20 @@ def _summary(run, questions):
         st.button("間違えた問題を復習", type="primary", on_click=_start, args=(missed,))
 
 
+def _save_theme() -> None:
+    st.session_state.coach_theme = st.session_state._coach_theme
+
+
 def render(image_url) -> None:
     questions = load_questions()
     st.title("何切るコーチ")
     st.caption("牌を切る理由がわかる、門前のリーチ麻雀練習。")
 
-    selected_theme = st.selectbox("練習テーマ", ["all", *THEMES], format_func=lambda key: THEMES.get(key, "全20問"))
+    st.session_state.setdefault("_coach_theme", st.session_state.get("coach_theme", "all"))
+    selected_theme = st.selectbox(
+        "練習テーマ", ["all", *THEMES], format_func=lambda key: THEMES.get(key, "全20問"),
+        key="_coach_theme", on_change=_save_theme,
+    )
     deck = [number for number, question in questions.items()
             if selected_theme == "all" or question["theme"] == selected_theme]
     running = st.session_state.get("coach_run")

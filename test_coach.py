@@ -86,6 +86,7 @@ class CoachQuestionsTests(unittest.TestCase):
 
     def test_resetting_the_game_preserves_the_active_coach_run(self):
         app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+        app.selectbox(key="_coach_theme").select("efficiency").run()
         with patch.object(coach_ui, "_table", return_value=None) as table:
             app.button[0].click().run()
             table.return_value = "1m"
@@ -100,6 +101,9 @@ class CoachQuestionsTests(unittest.TestCase):
             app.sidebar.radio(key="app_mode").set_value("何切るコーチ").run()
             self.assertFalse(app.exception)
             self.assertIn("問題 2：", app.subheader[0].value)
+            self.assertEqual("efficiency", app.selectbox(key="_coach_theme").value)
+            app.button[0].click().run()
+            self.assertIn("1 / 10問目", app.get("progress")[0].proto.text)
 
 
 if __name__ == "__main__":
