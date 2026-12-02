@@ -84,6 +84,23 @@ class CoachQuestionsTests(unittest.TestCase):
             self.assertIn("問題 1：", app.subheader[0].value)
             self.assertIn("1 / 1問目", app.get("progress")[0].proto.text)
 
+    def test_resetting_the_game_preserves_the_active_coach_run(self):
+        app = AppTest.from_file(str(Path(__file__).with_name("app.py"))).run()
+        with patch.object(coach_ui, "_table", return_value=None) as table:
+            app.button[0].click().run()
+            table.return_value = "1m"
+            app.run()
+            table.return_value = None
+            app.button[-1].click().run()
+            app.sidebar.radio(key="app_mode").set_value("対局・AI学習").run()
+            reset = next(button for button in app.sidebar.button if button.label == "🔄 対局をリセット")
+            reset.click().run()
+            self.assertEqual("対局・AI学習", app.sidebar.radio(key="app_mode").value)
+            self.assertEqual([(1, True)], app.session_state.coach_run["answers"])
+            app.sidebar.radio(key="app_mode").set_value("何切るコーチ").run()
+            self.assertFalse(app.exception)
+            self.assertIn("問題 2：", app.subheader[0].value)
+
 
 if __name__ == "__main__":
     unittest.main()
