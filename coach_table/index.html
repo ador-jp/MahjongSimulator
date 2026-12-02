@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px system-ui, sans-serif; }
+  main { padding: 4px; }
+  .table {
+    color: #f3f8f5;
+    background: radial-gradient(ellipse at 50% 30%, #23604e, #0e3429);
+    border: 1px solid #376956;
+    border-radius: 18px;
+    padding: clamp(10px, 3vw, 20px);
+  }
+  .board-top, .seat-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .board-top { justify-content: space-between; margin-bottom: 12px; }
+  .board-top strong { font-size: 18px; }
+  .board-meta { display: inline-flex; align-items: center; gap: 6px; }
+  .seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .seat { padding: 8px; min-width: 0; border: 1px solid #629684; border-radius: 10px; background: #103a2ef0; }
+  .seat.danger { border: 2px solid #fcbf80; padding: 7px; }
+  .points { color: #d4e9df; font-variant-numeric: tabular-nums; }
+  .tag { font-size: 12px; font-weight: 650; padding: 1px 6px; border-radius: 4px; color: #3f2618; background: #ffdbad; }
+  .river { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; min-height: 25px; margin-top: 6px; }
+  .river img, .board-meta img { width: 18px; height: 25px; object-fit: contain; display: block; }
+  .empty { color: #d4e9df; }
+  .hand-label { display: block; margin: 14px 0 6px; }
+  .hand { display: flex; flex-wrap: wrap; gap: 4px; }
+  .hand-tile {
+    display: grid; justify-items: center; align-content: center;
+    min-width: 44px; min-height: 50px; padding: 3px;
+    border: 2px solid transparent; border-radius: 7px;
+    color: #f3f8f5; background: #0c3025; font: inherit; cursor: pointer;
+  }
+  .hand-tile img { width: 27px; height: 36px; object-fit: contain; display: block; }
+  button.hand-tile:hover, button.hand-tile:focus-visible { outline: 2px solid white; outline-offset: 1px; }
+  .hand-tile.recommended { border-color: #b8f3c9; }
+  .hand-tile.picked { outline: 2px solid #ffdbad; outline-offset: 1px; }
+  .mark { font-size: 11px; font-weight: 700; }
+  @media (min-width: 680px) {
+    .seats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .seat:nth-child(1) { grid-area: 2 / 2; }
+    .seat:nth-child(2) { grid-area: 1 / 3 / 3; }
+    .seat:nth-child(3) { grid-area: 1 / 2; }
+    .seat:nth-child(4) { grid-area: 1 / 1 / 3; }
+  }
+</style>
+</head>
+<body>
+<main id="root"></main>
+<script>
+  const root = document.getElementById("root");
+
+  function send(type, data) {
+    window.parent.postMessage({ isStreamlitMessage: true, type, ...data }, "*");
+  }
+
+  function add(parent, tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+
+  function image(parent, tile, decorative = false) {
+    const img = add(parent, "img");
+    img.src = tile.src;
+    img.alt = decorative ? "" : tile.label;
+  }
+
+  function render({ round, remaining, dora, seats, hand, picked, recommended }) {
+    root.replaceChildren();
+    const table = add(root, "section", "table");
+    table.setAttribute("aria-label", "麻雀卓");
+    const top = add(table, "div", "board-top");
+    add(top, "strong", "", round);
+    add(top, "span", "board-meta", `残り ${remaining} 枚`);
+    const indicator = add(top, "span", "board-meta", "ドラ表示");
+    dora.forEach(tile => image(indicator, tile));
+
+    const grid = add(table, "div", "seats");
+    for (const seat of seats) {
+      const card = add(grid, "section", seat.riichi ? "seat danger" : "seat");
+      card.setAttribute("aria-label", seat.label + "の河");
+      const heading = add(card, "div", "seat-heading");
+      add(heading, "strong", "", seat.label);
+      add(heading, "span", "points", new Intl.NumberFormat("ja-JP").format(seat.score) + "点");
+      if (seat.riichi) add(heading, "span", "tag", "リーチ");
+      const river = add(card, "div", "river");
+      seat.river.forEach(tile => image(river, tile));
+      if (!seat.river.length) add(river, "span", "empty", "捨て牌なし");
+    }
+
+    add(table, "strong", "hand-label", picked ? "回答した手牌" : "手牌から切る牌を選ぶ");
+    const tiles = add(table, "div", "hand");
+    for (const tile of hand) {
+      const chosen = tile.id === picked;
+      const suggest = recommended.includes(tile.id);
+      const node = add(tiles, picked ? "span" : "button",
+        "hand-tile" + (chosen ? " picked" : "") + (suggest ? " recommended" : ""));
+      image(node, tile, !picked);
+      if (picked) {
+        if (chosen || suggest) add(node, "span", "mark", chosen && suggest ? "選択・推奨" : chosen ? "選択" : "推奨");
+      } else {
+        node.type = "button";
+        node.setAttribute("aria-label", tile.label + "を切る");
+        node.addEventListener("click", () => {
+          if (node.getAttribute("aria-disabled") === "true") return;
+          for (const button of tiles.querySelectorAll("button")) {
+            button.setAttribute("aria-disabled", "true");
+          }
+          send("streamlit:setComponentValue", { value: tile.id });
+        });
+      }
+    }
+  }
+
+  new ResizeObserver(() => {
+    send("streamlit:setFrameHeight", { height: Math.ceil(root.getBoundingClientRect().height) });
+  }).observe(root);
+  window.addEventListener("message", event => {
+    if (event.source === window.parent && event.data?.type === "streamlit:render") render(event.data.args);
+  });
+  send("streamlit:componentReady", { apiVersion: 1 });
+</script>
+</body>
+</html>

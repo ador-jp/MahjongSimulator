@@ -9,6 +9,7 @@ from pathlib import Path
 import streamlit.components.v1 as _components
 from st_clickable_images import clickable_images
 import ai_weights
+import coach_ui
 import game_log
 import learning
 import simulation
@@ -79,6 +80,17 @@ def tile_sort_key(tile):
     is_red = 1 if "r" in tile else 0
     return (s_val, n_val, is_red)
 
+
+st.set_page_config(
+    page_title="Mahjong AI Lab",
+    page_icon="🀄",
+    layout="wide",
+)
+
+mode = st.sidebar.radio("モード", ("何切るコーチ", "対局・AI学習"), key="app_mode")
+if mode == "何切るコーチ":
+    coach_ui.render(get_tile_b64)
+    st.stop()
 
 # ==========================================
 # 1. 状態管理
@@ -512,18 +524,20 @@ def handle_cpu_turn(cp):
 # ==========================================
 # 2. UI 表示
 # ==========================================
-st.set_page_config(
-    page_title="Mahjong AI Lab",
-    page_icon="🀄",
-    layout="wide",
-)
-
 # --- サイドバー ---
 st.sidebar.title("🀄 メニュー")
 auto_play = st.sidebar.checkbox("盤面をオート進行", value=False)
 show_ai_eval = st.sidebar.checkbox("🤖 AI評価を表示", value=True)
 show_hover = st.sidebar.checkbox("🔍 牌ホバー情報を表示", value=False)
-st.sidebar.button("🔄 リセット", on_click=lambda: st.session_state.clear())
+
+
+def _reset_game():
+    for key in list(st.session_state):
+        if key not in {"app_mode", "coach_run", "coach_theme"}:
+            del st.session_state[key]
+
+
+st.sidebar.button("🔄 対局をリセット", on_click=_reset_game)
 
 # --- ヘッドレス高速シミュレーション ---
 def _on_continuous_learning_change():
