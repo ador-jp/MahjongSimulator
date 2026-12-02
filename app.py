@@ -531,7 +531,7 @@ def _on_continuous_learning_change():
         st.session_state.pop("_continuous_summary", None)
         st.session_state.pop("_continuous_records", None)
         st.session_state.pop("_continuous_error", None)
-        st.session_state.pop("_context_evaluation", None)
+        st.session_state.pop("_hanchan_evaluation", None)
     st.rerun()
 
 
@@ -921,81 +921,92 @@ if batch_summary:
                     hide_index=True,
                 )
                 st.caption(
-                    "採用条件: 学習seed・未使用seedの両方で、平均点差と平均順位が改善し、"
-                    "放銃局率と終盤聴牌率が悪化しないこと。"
+                    "門前の東南戦です。持ち点を引き継ぎ、起家を4席で均等に回します。"
+                    "候補選定に使ったseedとは別に検証し、検証結果を見て候補を調整し直さないでください。"
                 )
-                evaluation_rounds = st.number_input(
-                    "A/B検証の局数（学習用・未使用seed用それぞれ）",
-                    min_value=1,
-                    max_value=30,
+                st.caption(
+                    f"採用判定は各セット{learning.MIN_HANCHAN_GAMES}半荘以上。"
+                    f"平均順位が{learning.MIN_PLACEMENT_GAIN:.2f}以上改善し、95%区間の下限が0を超えること。"
+                    "平均得点も改善し、ラス率・放銃局率・終盤聴牌率は悪化しないこと。"
+                    "大きい設定では数十分かかる場合があります。"
+                )
+                evaluation_games = st.number_input(
+                    "半荘数（調整用・未使用seedそれぞれ、4の倍数）",
+                    min_value=4,
+                    max_value=256,
                     value=4,
-                    step=1,
-                    key=f"evaluation_rounds_{batch_summary['run_id']}",
+                    step=4,
+                    key=f"evaluation_games_{batch_summary['run_id']}",
                 )
                 max_ui_seed = (1 << 53) - 1
                 evaluation_seed = st.number_input(
                     "A/B検証seed",
                     min_value=0,
                     max_value=max_ui_seed,
-                    value=min(int(batch_summary["seed"]), max_ui_seed),
+                    value=(int(batch_summary["seed"]) ^ 0x5DEECE66D) & max_ui_seed,
                     step=1,
                     key=f"evaluation_seed_safe_{batch_summary['run_id']}",
                 )
                 if st.button(
-                    "同一seed A/Bと未使用seed検証を実行",
+                    "同一seedの半荘A/Bを実行",
                     type="primary",
                     icon=":material/science:",
                     key=f"evaluate_context_{batch_summary['run_id']}",
+                    disabled=bool(evaluation_games % 4),
                 ):
-                    evaluation_status = st.status(
-                        "局面別重みを検証しています",
-                        expanded=True,
-                    )
-                    stage_labels = {
-                        "training_baseline": "学習seed: 現行AI",
-                        "training_candidate": "学習seed: 候補AI",
-                        "validation_baseline": "未使用seed: 現行AI",
-                        "validation_candidate": "未使用seed: 候補AI",
-                    }
+                    evaluation_progress = st.progress(0, text="半荘を比較しています")
 
                     def _show_evaluation_stage(stage, completed, total):
-                        evaluation_status.write(
-                            f"{completed}/{total} {stage_labels[stage]}"
+                        validation = stage == "validation"
+                        label = "未使用seed" if validation else "調整用seed"
+                        evaluation_progress.progress(
+                            (completed + total * validation) / (2 * total),
+                            text=f"{label}：{completed}/{total}半荘のペアを比較済み",
                         )
 
-                    context_evaluation = learning.evaluate_context_candidate(
+                    context_evaluation = learning.evaluate_hanchan_candidate(
                         context_proposal,
                         seed=int(evaluation_seed),
-                        training_rounds=int(evaluation_rounds),
-                        validation_rounds=int(evaluation_rounds),
+                        games=int(evaluation_games),
                         progress=_show_evaluation_stage,
                     )
-                    st.session_state["_context_evaluation"] = {
+                    st.session_state["_hanchan_evaluation"] = {
                         "run_id": batch_summary["run_id"],
                         "result": context_evaluation,
                     }
-                    evaluation_status.update(
-                        label="A/B検証が完了しました",
-                        state="complete",
-                    )
+                    evaluation_progress.empty()
 
-                stored_evaluation = st.session_state.get("_context_evaluation", {})
+                stored_evaluation = st.session_state.get("_hanchan_evaluation", {})
                 if stored_evaluation.get("run_id") == batch_summary["run_id"]:
                     context_evaluation = stored_evaluation["result"]
                     comparison_rows = []
                     for label, comparison in (
-                        ("学習seed", context_evaluation["training"]),
+                        ("調整用seed", context_evaluation["training"]),
                         ("未使用seed", context_evaluation["validation"]),
                     ):
                         comparison_rows.append({
                             "データ": label,
-                            "平均点差の改善": comparison["score_gain"],
-                            "平均順位の改善": comparison["placement_gain"],
-                            "勝率差": comparison["win_rate_gain"],
-                            "放銃局率差": comparison["deal_in_rate_change"],
-                            "終盤聴牌率差": comparison["late_tenpai_rate_change"],
+                            "半荘ペア数": comparison["games"],
+                            "平均得点の改善": round(comparison["score_gain"], 1),
+                            "平均順位の改善": round(comparison["placement_gain"], 3),
+                            "順位改善の95%区間": "〜".join(
+                                f"{limit:+.3f}" for limit in comparison["placement_ci95"]
+                            ),
+                            "ラス率差 (pt)": round(comparison["last_place_rate_change"], 2),
+                            "放銃局率差 (pt)": round(comparison["deal_in_rate_change"], 2),
+                            "終盤聴牌率差 (pt)": (
+                                round(comparison["late_tenpai_rate_change"], 2)
+                                if comparison["late_tenpai_rate_change"] is not None else None
+                            ),
                         })
                     st.dataframe(comparison_rows, hide_index=True)
+                    st.download_button(
+                        "半荘A/B結果をJSONで保存",
+                        data=json.dumps(context_evaluation, ensure_ascii=False, indent=2),
+                        file_name=f"mahjong-hanchan-{batch_summary['run_id']}.json",
+                        mime="application/json",
+                        key=f"download_hanchan_{batch_summary['run_id']}",
+                    )
 
                     if context_evaluation["accepted"]:
                         st.success(
@@ -1013,13 +1024,13 @@ if batch_summary:
                             icon=":material/neurology:",
                             key=f"apply_context_{batch_summary['run_id']}",
                         ):
-                            learning.apply_validated_candidate(context_evaluation)
-                            st.session_state["_applied_context_runs"] = [
-                                *applied_runs,
-                                batch_summary["run_id"],
-                            ]
-                            st.toast("検証済みの局面重みを保存しました。")
-                            st.rerun()
+                            if learning.apply_validated_candidate(context_evaluation):
+                                st.session_state["_applied_context_runs"] = [
+                                    *applied_runs,
+                                    batch_summary["run_id"],
+                                ]
+                                st.toast("検証済みの局面重みを保存しました。")
+                                st.rerun()
                     else:
                         st.warning(
                             "採用基準を満たさなかったため、AI重みは変更しません。",

@@ -17,12 +17,18 @@ This repository is the engine room of that coach: a full mahjong engine, a headl
 - **Headless self-play simulation** (`simulation.py`) — reproducible fixed-seed games, plus continuous runs that keep adding random-seed hanchan while switched on. Rendering and sleeps are kept out of the fast path.
 - **Decision logging** (`game_log.py`) — every game is recorded as JSONL with its run id, seed, the exact AI weights used, hands, discards, scores, dora indicators, the situation category, the chosen tile, and the top alternative candidates. Logs are read in a streaming fashion, never loaded whole into memory.
 - **Situation classification** (`decision_context.py`) — each decision is categorized by game phase (early / middle / late) × riichi pressure (none / one / multiple) × distance to tenpai × score position (leading / close / trailing), so learning and explanations can be per-situation instead of one-size-fits-all.
-- **Learning with adoption gates** (`learning.py`) — extracts good and bad decisions per situation and proposes conservative weight changes. A candidate is adopted only if it beats the current AI on the *same* seeds (A/B) **and** on a separate set of *unseen* seeds, improving both average score and average placement without worsening the deal-in rate or late-game tenpai rate. Even then, weights are never applied automatically: a human approves, and every change is written to an audit trail (`ai_tuning_history.jsonl`) with before / after values, the diff, and the metrics that justified it.
+- **Learning with adoption gates** (`learning.py`) — compares candidates against the current AI on matched hanchan seeds, with a separate held-out set. Average placement and score must improve without worsening last-place, deal-in, or late-game tenpai rates. A human approves, and the change and validation metrics are recorded in the tuning history.
 - **A real dataset** — about **3.9 GB of self-play game logs** have been accumulated locally. They are not in this repository (GitHub file-size limits); the code regenerates them.
 
 ## Why the explanations are the point
 
 The analysis pipeline already produces explanations in the form a teacher needs: for a given decision it can show the concrete hand, the discards on the table, the tile that was chosen, the alternative that should have been chosen, and the reason — grouped by the situation the player was in. Turning those analyzed decisions into beginner-friendly lessons is the product this simulator exists to feed.
+
+## Hanchan A/B
+
+After generating a situational weight proposal in the learning dashboard, run **同一seedの半荘A/Bを実行**. The headless model plays closed-hand East–South games (no calls or honba payments). The candidate and current AI share each match seed, starting dealer and opponents. The focused seat's starting wind is balanced across pairs, and each game carries scores across rounds.
+
+Four pairs per split are enough to check the flow, not to adopt a candidate. Adoption requires at least 24 pairs per split, a mean placement gain of at least 0.05, a positive lower bound of the paired 95% interval, a higher mean score, and no regression on the listed guardrails. Choose the final sample size and a fresh benchmark seed before inspecting held-out results. Export the result JSON for both splits' seeds, seats, weights, estimates, and code fingerprint; re-running with the same inputs reproduces the comparison. The original independent-round evaluator remains available for smoke tests only.
 
 ## Quick start
 
@@ -84,7 +90,7 @@ python -m unittest -v test_game_logic.py test_simulation.py
 - seed固定で再現可能な対局と、ランダムseedで継続するヘッドレス自己対局シミュレーション
 - 判断の記録:手牌・河・点数・ドラ・局面カテゴリ・選択牌・上位候補をJSONLに保存（ローカルには約3.9GBの対局ログが蓄積。容量の都合でリポジトリには含みません）
 - 局面分類:序盤/中盤/終盤 × リーチ圧 × テンパイまでの距離 × 点数位置
-- 検証ゲート付き学習:局面別の好手・悪手を抽出し、同一seedでのA/B比較と未使用seedでの検証の両方に合格した重み調整だけを候補化。適用は人間の明示操作が必要で、変更履歴はすべて監査ログに残ります
+- 検証ゲート付き学習: 東南戦・門前の半荘A/Bで、調整用と未使用seedを分けて検証。平均順位・得点とラス率・放銃局率・終盤聴牌率を確認し、適用は手動。比較結果はJSON保存できます
 
 起動方法とテストは上部の Quick start を参照してください。
 

@@ -565,6 +565,8 @@ def apply_tuning(
     weight_diff: dict,
     analysis: dict | None = None,
     source: str = "manual",
+    *,
+    validation: dict | None = None,
 ) -> dict | None:
     """調整を保存し、変更前後と根拠を監査ログへ残す。"""
     if not weight_diff:
@@ -587,6 +589,8 @@ def apply_tuning(
             )
         } if analysis else {},
     }
+    if validation:
+        record["validation"] = validation
     with TUNING_HISTORY_FILE.open("a", encoding="utf-8") as file:
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record

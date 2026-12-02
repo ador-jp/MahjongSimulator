@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import random
 from collections import defaultdict
+from pathlib import Path
+from statistics import mean
 from typing import Callable
 
 import ai_weights
@@ -13,6 +16,8 @@ import simulation
 from decision_context import context_label
 
 StageCallback = Callable[[str, int, int], None]
+MIN_HANCHAN_GAMES = 24
+MIN_PLACEMENT_GAIN = 0.05
 
 
 def _decisions(rounds: list[dict]) -> list[dict]:
@@ -341,12 +346,140 @@ def evaluate_context_candidate(
     }
 
 
+def _paired_interval(differences: list[int]) -> tuple[float, float]:
+    random_source = random.Random(0)
+    by_seat = [differences[index::4] for index in range(4)]
+    estimates = sorted(
+        mean(
+            delta for seat in by_seat
+            for delta in random_source.choices(seat, k=len(seat))
+        )
+        for _ in range(2000)
+    )
+    return estimates[50], estimates[1949]
+
+
+def _hanchan_metrics(games: list[dict]) -> dict:
+    late_decisions = sum(game["late_decisions"] for game in games)
+    return {
+        "average_placement": mean(game["placement"] for game in games),
+        "average_score_delta": mean(game["score_delta"] for game in games),
+        "last_place_rate": 100 * mean(game["placement"] == 4 for game in games),
+        "total_rounds": sum(game["rounds"] for game in games),
+        "ron_dealt_rate": (
+            100 * sum(game["deal_ins"] for game in games)
+            / sum(game["rounds"] for game in games)
+        ),
+        "late_tenpai_rate": (
+            100 * sum(game["late_tenpai"] for game in games) / late_decisions
+            if late_decisions else None
+        ),
+    }
+
+
+def _compare_hanchan(pairs: list[dict]) -> dict:
+    baseline = _hanchan_metrics([pair["baseline"] for pair in pairs])
+    candidate = _hanchan_metrics([pair["candidate"] for pair in pairs])
+    placement_deltas = [
+        pair["baseline"]["placement"] - pair["candidate"]["placement"]
+        for pair in pairs
+    ]
+    score_deltas = [
+        pair["candidate"]["score_delta"] - pair["baseline"]["score_delta"]
+        for pair in pairs
+    ]
+    late_before, late_after = baseline["late_tenpai_rate"], candidate["late_tenpai_rate"]
+    return {
+        "games": len(pairs),
+        "complete": all(pair[side]["completed"] for pair in pairs for side in ("baseline", "candidate")),
+        "baseline": baseline,
+        "candidate": candidate,
+        "placement_gain": mean(placement_deltas),
+        "placement_ci95": _paired_interval(placement_deltas),
+        "score_gain": mean(score_deltas),
+        "score_ci95": _paired_interval(score_deltas),
+        "last_place_rate_change": candidate["last_place_rate"] - baseline["last_place_rate"],
+        "deal_in_rate_change": candidate["ron_dealt_rate"] - baseline["ron_dealt_rate"],
+        "late_tenpai_rate_change": (
+            late_after - late_before if late_before is not None and late_after is not None else None
+        ),
+        "pairs": pairs,
+    }
+
+
+def _passes_hanchan(result: dict) -> bool:
+    late_change = result["late_tenpai_rate_change"]
+    return (
+        result["complete"]
+        and result["games"] >= MIN_HANCHAN_GAMES
+        and result["placement_gain"] >= MIN_PLACEMENT_GAIN
+        and result["placement_ci95"][0] > 0
+        and result["score_gain"] > 0
+        and result["last_place_rate_change"] <= 0
+        and result["deal_in_rate_change"] <= 0
+        and late_change is not None and late_change >= 0
+    )
+
+
+def evaluate_hanchan_candidate(
+    proposal: dict, *, seed: int, games: int, progress: StageCallback | None = None
+) -> dict:
+    """起家順を均等にした東南戦で、同一seedの半荘を対応比較する。"""
+    if not proposal.get("changes"):
+        raise ValueError("proposal has no contextual changes")
+    if games < 4 or games % 4:
+        raise ValueError("games per split must be a positive multiple of four")
+
+    baseline = copy.deepcopy(proposal["baseline_weights"])
+    candidate = copy.deepcopy(proposal["candidate_weights"])
+    baseline_policy = dict.fromkeys(simulation.PLAYERS, baseline)
+    candidate_policy = {**baseline_policy, "Player": candidate}
+    seeds = random.Random(seed).sample(range(2**63 - 1), k=games * 2)
+
+    def compare(split: str, split_seeds: list[int]) -> dict:
+        pairs = []
+        for index, pair_seed in enumerate(split_seeds):
+            dealer = simulation.PLAYERS[index % len(simulation.PLAYERS)]
+            pairs.append({
+                "baseline": simulation.score_hanchan(pair_seed, dealer, baseline_policy),
+                "candidate": simulation.score_hanchan(pair_seed, dealer, candidate_policy),
+            })
+            if progress:
+                progress(split, index + 1, games)
+        return _compare_hanchan(pairs)
+
+    training = compare("training", seeds[:games])
+    validation = compare("validation", seeds[games:])
+    training_passed = _passes_hanchan(training)
+    validation_passed = _passes_hanchan(validation)
+    code = hashlib.sha256()
+    for name in ("ai_weights.py", "decision_context.py", "game_logic.py", "learning.py", "simulation.py"):
+        code.update(Path(__file__).with_name(name).read_bytes())
+    return {
+        "mode": "hanchan",
+        "rules": "closed-hand-east-south-v1",
+        "code_sha256": code.hexdigest(),
+        "seed": seed,
+        "training": training,
+        "validation": validation,
+        "training_passed": training_passed,
+        "validation_passed": validation_passed,
+        "accepted": training_passed and validation_passed,
+        "baseline_weights": baseline,
+        "candidate_weights": candidate,
+    }
+
+
 def apply_validated_candidate(evaluation: dict) -> dict | None:
-    """学習・未使用seedの両方を通過した候補だけを永続化する。"""
+    """半荘の両方の比較を通過した候補だけを永続化する。"""
+    if evaluation.get("mode") != "hanchan":
+        return None
     if not all(
         evaluation.get(flag)
         for flag in ("training_passed", "validation_passed", "accepted")
     ):
+        return None
+    if not all(_passes_hanchan(evaluation[split]) for split in ("training", "validation")):
         return None
     if ai_weights.snapshot() != evaluation.get("baseline_weights"):
         raise RuntimeError("AI weights changed after evaluation; run A/B evaluation again")
@@ -354,9 +487,16 @@ def apply_validated_candidate(evaluation: dict) -> dict | None:
     difference = {
         "context_profiles": copy.deepcopy(candidate.get("context_profiles", {}))
     }
-    validation_analysis = evaluation["validation"]["candidate"]["analysis"]
+    validation = evaluation["validation"]
     return game_log.apply_tuning(
         difference,
-        analysis=validation_analysis,
-        source=f"validated-context:{evaluation['seed']}",
+        analysis=validation["candidate"],
+        source=f"validated-hanchan:{evaluation['seed']}",
+        validation={
+            "code_sha256": evaluation["code_sha256"],
+            "games": validation["games"],
+            "placement_gain": validation["placement_gain"],
+            "placement_ci95": validation["placement_ci95"],
+            "score_gain": validation["score_gain"],
+        },
     )
