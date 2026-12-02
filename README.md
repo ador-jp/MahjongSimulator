@@ -38,8 +38,14 @@ streamlit run app.py
 Run the tests:
 
 ```sh
-python -m unittest -v test_game_logic.py test_simulation.py
+python -m unittest -v test_game_logic.py test_simulation.py test_coach.py
 ```
+
+## 何切るコーチ
+
+アプリを開くと練習画面が表示されます。牌効率・リーチへの守備の各10問から選び、卓の手牌をクリック・タップ、またはキーボードで選択します。回答後に根拠と同等の別解が表示され、最後に間違えた問題だけを復習できます。元の対局と学習レポートは、サイドバーの「対局・AI学習」にあります。
+
+教材は門前の自己対局から切り出した局面です。牌効率は最小シャンテンと見えている牌を除いた受け入れ枚数で、守備は特定のリーチ者に対する現物で採点します。対局結果やAIの重みは教材の答えに使いません。練習結果はそのセッション内だけで保持します。
 
 ## Project layout
 
@@ -67,8 +73,8 @@ python -m unittest -v test_game_logic.py test_simulation.py
 
 ## Roadmap
 
-- Turn the decision analysis into a beginner-facing explanation/lesson engine (the coach itself).
-- Publish the coach as a web app: practice "what to discard?" situations with theory, generated from real self-play decisions.
+- Review the starter questions with experienced players and measure the coaching flow on unplayed questions.
+- Publish the coach as a web app and add review of a player's own decisions.
 - Scale self-play and per-situation tuning, with the same validation gates, and publish the results.
 
 ## 日本語
@@ -90,4 +96,4 @@ python -m unittest -v test_game_logic.py test_simulation.py
 
 ## Status
 
-Personal research project, under active development. The simulator, analysis, and gated learning loop work end to end; the beginner-facing coach UI is the next step on the roadmap.
+Personal research project, under active development. The simulator, analysis, gated learning loop, and 20-question beginner coach are available locally.
