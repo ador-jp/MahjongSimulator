@@ -60,6 +60,11 @@ def _round_wind(round_number: int) -> int:
     return 27 if round_number <= 4 else 28
 
 
+def _starting_seat_order(starting_dealer: str) -> tuple[str, ...]:
+    east = PLAYERS.index(starting_dealer)
+    return PLAYERS[east:] + PLAYERS[:east]
+
+
 def _apply_tsumo(scores: dict[str, int], winner: str, dealer: str, details: dict) -> None:
     main = details["main_points"]
     additional = details["additional_points"]
@@ -326,7 +331,7 @@ def _play_hanchan(
             dealer = PLAYERS[(PLAYERS.index(dealer) + 1) % len(PLAYERS)]
             round_number += 1
     if riichi_pot:
-        leader = max(PLAYERS, key=lambda player: scores[player])
+        leader = max(_starting_seat_order(starting_dealer), key=scores.__getitem__)
         scores[leader] += riichi_pot
     return records, scores, round_number > 8
 
@@ -342,9 +347,9 @@ def score_hanchan(seed: int, starting_dealer: str, weights_by_player: dict) -> d
         persist=False,
         round_limit=64,
     )
-    east = PLAYERS.index(starting_dealer)
-    seat_order = PLAYERS[east:] + PLAYERS[:east]
-    ranking = sorted(seat_order, key=scores.__getitem__, reverse=True)
+    ranking = sorted(
+        _starting_seat_order(starting_dealer), key=scores.__getitem__, reverse=True,
+    )
     late = [
         decision for record in records for decision in record["decisions"]
         if decision["player"] == "Player" and decision["wall_count"] <= 30
@@ -405,8 +410,9 @@ def run_batch(
     analysis = game_log.analyze(records)
     result_counts = Counter(record["result_type"] for record in records)
     placements = Counter()
-    for scores in final_scores:
-        ordered = sorted(PLAYERS, key=lambda player: scores[player], reverse=True)
+    for index, scores in enumerate(final_scores, start=game_index_start):
+        seat_order = _starting_seat_order(PLAYERS[index % len(PLAYERS)])
+        ordered = sorted(seat_order, key=scores.__getitem__, reverse=True)
         placements[ordered.index("Player") + 1] += 1
 
     summary = {

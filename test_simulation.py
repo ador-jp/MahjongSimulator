@@ -304,6 +304,17 @@ class SimulationPipelineTests(unittest.TestCase):
             ai_weights.get()["context_profiles"][context_key],
         )
 
+    def test_leftover_riichi_stick_goes_to_the_earliest_tied_seat(self):
+        def tied_round(**kwargs):
+            kwargs["scores"].update(Player=26000, CPU1=24000, CPU2=26000, CPU3=23000)
+            return {"dealer_continues": False, "riichi_pot_after": 1000, "loser": "", "decisions": []}
+
+        with patch.object(simulation, "play_round", side_effect=tied_round):
+            result = simulation.score_hanchan(0, "CPU2", {})
+
+        self.assertEqual(1000, result["score_delta"])
+        self.assertEqual(2, result["placement"])
+
 
 if __name__ == "__main__":
     unittest.main()
