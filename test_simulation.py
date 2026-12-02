@@ -3,6 +3,7 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import ai_weights
 import game_log
@@ -217,16 +218,87 @@ class SimulationPipelineTests(unittest.TestCase):
             })
         )
 
-        accepted = {
-            **evaluation,
-            "accepted": True,
-            "training_passed": True,
-            "validation_passed": True,
-            "baseline_weights": ai_weights.snapshot(),
-            "candidate_weights": candidate,
+        self.assertIsNone(learning.apply_validated_candidate({
+            **evaluation, "accepted": True, "training_passed": True, "validation_passed": True,
+        }))
+
+    def test_half_games_carry_score_pot_and_dealer(self):
+        calls = []
+
+        def scripted_round(**kwargs):
+            scores = kwargs["scores"]
+            calls.append((
+                kwargs["round_number"], kwargs["dealer"], scores["Player"], kwargs["riichi_pot"]
+            ))
+            if len(calls) == 1:
+                scores["Player"] -= 1000
+                return {
+                    "dealer_continues": True, "riichi_pot_after": 1000, "loser": "",
+                    "decisions": [],
+                }
+            return {
+                "dealer_continues": False, "riichi_pot_after": 1000, "loser": "",
+                "decisions": [],
+            }
+
+        with patch.object(simulation, "play_round", side_effect=scripted_round):
+            result = simulation.score_hanchan(0, "Player", {})
+
+        self.assertEqual((1, "Player", 25000, 0), calls[0])
+        self.assertEqual((1, "Player", 24000, 1000), calls[1])
+        self.assertEqual((2, "CPU1", 24000, 1000), calls[2])
+        self.assertTrue(result["completed"])
+        self.assertEqual(-1000, result["score_delta"])
+        self.assertEqual(4, result["placement"])
+
+    def test_half_game_comparison_and_manual_adoption(self):
+        baseline = ai_weights.snapshot()
+        candidate = copy.deepcopy(baseline)
+        context_key = "early:no_riichi:two_plus:close"
+        candidate["context_profiles"] = {context_key: {"acc_norm": 20.0}}
+        proposal = {
+            "baseline_weights": baseline, "candidate_weights": candidate, "changes": [{}],
         }
-        record = learning.apply_validated_candidate(accepted)
+
+        def score(seed, dealer, weights_by_player):
+            improved = weights_by_player["Player"] != baseline
+            self.assertTrue(all(weights_by_player[seat] == baseline for seat in simulation.PLAYERS[1:]))
+            return {
+                "seed": seed, "starting_dealer": dealer, "placement": 1 if improved else 3,
+                "score_delta": 5000 if improved else -1000, "rounds": 8, "deal_ins": 1,
+                "late_decisions": 10, "late_tenpai": 3, "completed": True,
+            }
+
+        with patch.object(simulation, "score_hanchan", side_effect=score):
+            equivalent = learning.evaluate_hanchan_candidate(
+                {**proposal, "candidate_weights": baseline}, seed=7, games=4,
+            )
+            smoke = learning.evaluate_hanchan_candidate(proposal, seed=7, games=4)
+            evaluation = learning.evaluate_hanchan_candidate(
+                proposal, seed=7, games=learning.MIN_HANCHAN_GAMES,
+            )
+        self.assertEqual((0, 0), equivalent["validation"]["placement_ci95"])
+        self.assertEqual(0, equivalent["validation"]["score_gain"])
+        self.assertFalse(smoke["accepted"])
+        self.assertTrue(evaluation["accepted"])
+        self.assertEqual(baseline, ai_weights.snapshot())
+        seeds = []
+        for split in ("training", "validation"):
+            pairs = evaluation[split]["pairs"]
+            self.assertEqual(list(simulation.PLAYERS), [
+                pair["baseline"]["starting_dealer"] for pair in pairs[:4]
+            ])
+            for pair in pairs:
+                self.assertEqual(pair["baseline"]["seed"], pair["candidate"]["seed"])
+                self.assertEqual(pair["baseline"]["starting_dealer"], pair["candidate"]["starting_dealer"])
+                seeds.append(pair["baseline"]["seed"])
+        self.assertEqual(len(seeds), len(set(seeds)))
+        failed = copy.deepcopy(evaluation)
+        failed["validation"]["deal_in_rate_change"] = 1.0
+        self.assertIsNone(learning.apply_validated_candidate(failed))
+        record = learning.apply_validated_candidate(evaluation)
         self.assertIsNotNone(record)
+        self.assertEqual(evaluation["code_sha256"], record["validation"]["code_sha256"])
         self.assertEqual(
             {"acc_norm": 20.0},
             ai_weights.get()["context_profiles"][context_key],

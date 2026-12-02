@@ -293,6 +293,75 @@ def play_round(
             state["turn_count"] += 1
 
 
+def _play_hanchan(
+    seed_source: random.Random,
+    *,
+    starting_dealer: str,
+    weights_by_player: dict[str, dict] | None,
+    run_id: str,
+    game_index: int,
+    persist: bool,
+    round_limit: int,
+) -> tuple[list[dict], dict[str, int], bool]:
+    scores = dict.fromkeys(PLAYERS, 25000)
+    records = []
+    dealer = starting_dealer
+    round_number = 1
+    riichi_pot = 0
+    while round_number <= 8 and len(records) < round_limit:
+        record = play_round(
+            seed=seed_source.randrange(0, 2**63),
+            round_number=round_number,
+            dealer=dealer,
+            scores=scores,
+            run_id=run_id,
+            game_index=game_index,
+            riichi_pot=riichi_pot,
+            weights_by_player=weights_by_player,
+            persist=persist,
+        )
+        records.append(record)
+        riichi_pot = record.get("riichi_pot_after", 0)
+        if not record["dealer_continues"]:
+            dealer = PLAYERS[(PLAYERS.index(dealer) + 1) % len(PLAYERS)]
+            round_number += 1
+    if riichi_pot:
+        leader = max(PLAYERS, key=lambda player: scores[player])
+        scores[leader] += riichi_pot
+    return records, scores, round_number > 8
+
+
+def score_hanchan(seed: int, starting_dealer: str, weights_by_player: dict) -> dict:
+    """門前の東南戦を採点する。検証では牌譜を書き込まない。"""
+    records, scores, completed = _play_hanchan(
+        random.Random(seed),
+        starting_dealer=starting_dealer,
+        weights_by_player=weights_by_player,
+        run_id="hanchan-evaluation",
+        game_index=0,
+        persist=False,
+        round_limit=64,
+    )
+    east = PLAYERS.index(starting_dealer)
+    seat_order = PLAYERS[east:] + PLAYERS[:east]
+    ranking = sorted(seat_order, key=scores.__getitem__, reverse=True)
+    late = [
+        decision for record in records for decision in record["decisions"]
+        if decision["player"] == "Player" and decision["wall_count"] <= 30
+    ]
+    return {
+        "seed": seed,
+        "starting_dealer": starting_dealer,
+        "completed": completed,
+        "rounds": len(records),
+        "placement": ranking.index("Player") + 1,
+        "score_delta": scores["Player"] - 25000,
+        "deal_ins": sum(record["loser"] == "Player" for record in records),
+        "late_decisions": len(late),
+        "late_tenpai": sum(decision["sh_after"] <= 0 for decision in late),
+    }
+
+
 def run_batch(
     games: int,
     seed: int,
@@ -318,33 +387,16 @@ def run_batch(
 
     for local_game_index in range(games):
         game_index = game_index_start + local_game_index
-        scores = {player: 25000 for player in PLAYERS}
-        dealer = PLAYERS[game_index % len(PLAYERS)]
-        round_number = 1
-        played_rounds = 0
-        riichi_pot = 0
-        while round_number <= 8 and played_rounds < 16:
-            round_seed = seed_source.randrange(0, 2**63)
-            record = play_round(
-                seed=round_seed,
-                round_number=round_number,
-                dealer=dealer,
-                scores=scores,
-                run_id=effective_run_id,
-                game_index=game_index,
-                riichi_pot=riichi_pot,
-                weights_by_player=weights_by_player,
-                persist=persist,
-            )
-            records.append(record)
-            played_rounds += 1
-            riichi_pot = record.get("riichi_pot_after", 0)
-            if not record["dealer_continues"]:
-                dealer = PLAYERS[(PLAYERS.index(dealer) + 1) % len(PLAYERS)]
-                round_number += 1
-        if riichi_pot:
-            leader = max(PLAYERS, key=lambda player: scores[player])
-            scores[leader] += riichi_pot
+        hanchan, scores, _ = _play_hanchan(
+            seed_source,
+            starting_dealer=PLAYERS[game_index % len(PLAYERS)],
+            weights_by_player=weights_by_player,
+            run_id=effective_run_id,
+            game_index=game_index,
+            persist=persist,
+            round_limit=16,
+        )
+        records.extend(hanchan)
         final_scores.append(dict(scores))
         if progress:
             progress(local_game_index + 1, games)
