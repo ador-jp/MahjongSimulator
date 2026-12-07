@@ -94,6 +94,14 @@ class AutoLearningTests(unittest.TestCase):
         self.assertEqual(self.candidate, self.read("ai_weights.json"))
         self.assertIsNone(self.read("state.json")["previous_weights"])
 
+    def test_guardrail_rollback_includes_exact_two_point_cutoff(self):
+        difference = 2.3 - 0.3
+        self.assertLess(difference, 2.0)
+        boundary = comparison(deal_in_rate_change=difference)
+        self.assertEqual(["deal_in_rate_change"], auto_learning._regression(evaluation(boundary, boundary)))
+        below = comparison(deal_in_rate_change=1.99)
+        self.assertEqual([], auto_learning._regression(evaluation(boundary, below)))
+
     def test_incomplete_recheck_leaves_published_state_unchanged(self):
         self.assertEqual("adopted", self.cycle())
         prior_state = self.read("state.json")

@@ -46,7 +46,7 @@ def _regression(evaluation: dict) -> list[str]:
         reasons.append("average_score")
     for metric, direction in (("last_place_rate_change", 1), ("deal_in_rate_change", 1),
                               ("late_tenpai_rate_change", -1)):
-        if all(split[metric] is not None and direction * split[metric] >= REGRESSION_MARGIN_PP
+        if all(split[metric] is not None and round(direction * split[metric], 9) >= REGRESSION_MARGIN_PP
                for split in (left, right)):
             reasons.append(metric)
     return reasons
