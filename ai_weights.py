@@ -95,7 +95,5 @@ def save() -> None:
 
 def reset_to_default() -> None:
     """デフォルト重みにリセットする"""
-    _weights.clear()
-    _weights.update(deepcopy(DEFAULT_WEIGHTS))
-    if _WEIGHTS_FILE.exists():
-        _WEIGHTS_FILE.unlink()
+    replace(DEFAULT_WEIGHTS)
+    save()
