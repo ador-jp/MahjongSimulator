@@ -17,7 +17,7 @@ This repository is the engine room of that coach: a full mahjong engine, a headl
 - **Headless self-play simulation** (`simulation.py`) — reproducible fixed-seed games, plus continuous runs that keep adding random-seed hanchan while switched on. Rendering and sleeps are kept out of the fast path.
 - **Decision logging** (`game_log.py`) — every game is recorded as JSONL with its run id, seed, the exact AI weights used, hands, discards, scores, dora indicators, the situation category, the chosen tile, and the top alternative candidates. Logs are read in a streaming fashion, never loaded whole into memory.
 - **Situation classification** (`decision_context.py`) — each decision is categorized by game phase (early / middle / late) × riichi pressure (none / one / multiple) × distance to tenpai × score position (leading / close / trailing), so learning and explanations can be per-situation instead of one-size-fits-all.
-- **Learning with adoption gates** (`learning.py`) — compares candidates against the current AI on matched hanchan seeds, with a separate held-out set. Average placement and score must improve without worsening last-place, deal-in, or late-game tenpai rates. A human approves, and the change and validation metrics are recorded in the tuning history.
+- **Learning with adoption gates** (`learning.py`) — compares candidates against the current AI on matched hanchan seeds, with a separate held-out set. Average placement and score must improve without worsening last-place, deal-in, or late-game tenpai rates. The dashboard keeps manual approval; the scheduled run uses the [same gate to publish weights automatically](#auto-learning).
 - **A real dataset** — about **3.9 GB of self-play game logs** have been accumulated locally. They are not in this repository (GitHub file-size limits); the code regenerates them.
 
 ## Why the explanations are the point
@@ -44,8 +44,28 @@ streamlit run app.py
 Run the tests:
 
 ```sh
-python -m unittest -v test_game_logic.py test_simulation.py test_coach.py
+python -m unittest discover -v
 ```
+
+## Auto learning
+
+[Mahjong Auto Learning](https://github.com/ador-jp/MahjongSimulator/actions/workflows/mahjong-auto-learning.yml) runs daily (02:17 JST, subject to GitHub scheduling) or on **Run workflow** from the default branch. This public repository uses free standard GitHub-hosted runners; no Streamlit server or paid VM is needed. GitHub can disable a public repository's schedule after 60 days with no repository activity; re-enable it in Actions if needed. To pause learning, disable this workflow in Actions.
+
+- Each run logs 12 synthetic self-play hanchan with the current published weights and builds a candidate from those games. Full self-play logs and paired evaluations are kept as Actions artifacts for 14 days.
+- The candidate is only adopted if it passes the same hanchan gate as the dashboard, with 24 matched pairs per split and a fresh unseen split. If every candidate fails, the published weights stay unchanged.
+- The next run compares a newly adopted model against its predecessor on fresh seeds. It rolls back if both splits confirm worse placement or score, or if the same guardrail worsens by at least 2 percentage points in both. The daily decision and model versions are recorded in the `ai-learning-state` branch's history; the job does not change `main`.
+
+To play with the published model once the first run has published it, use this instead of the standard Streamlit startup. It fetches the latest model on each launch into a local file, separate from repository weights:
+
+```sh
+mkdir -p .venv/mahjong-model &&
+  curl --fail --silent --show-error --location \
+    https://raw.githubusercontent.com/ador-jp/MahjongSimulator/ai-learning-state/ai_weights.json \
+    --output .venv/mahjong-model/ai_weights.json &&
+  MAHJONG_WEIGHTS_FILE="$PWD/.venv/mahjong-model/ai_weights.json" streamlit run app.py
+```
+
+This measures improvement against the previous model under the closed-hand simulator rules, not against real players. It does not guarantee that the AI always improves.
 
 ## 何切るコーチ
 
@@ -62,6 +82,7 @@ python -m unittest -v test_game_logic.py test_simulation.py test_coach.py
 | `game_log.py` | JSONL game records, aggregation, diagnostics, tuning proposals, audit history |
 | `decision_context.py` | Classifies a decision into a learnable situation category |
 | `learning.py` | Good/bad decision extraction, per-situation weight candidates, A/B + unseen-seed validation gates |
+| `auto_learning.py` | Bounded self-play, gated adoption, and post-adoption rollback for the scheduled workflow |
 | `ai_weights.py` | AI evaluation weights and JSON persistence (`ai_weights.json`) |
 | `app.py` | Streamlit game UI and AI learning dashboard |
 | `analyze_logs.py` | Standalone log analysis |
@@ -74,7 +95,7 @@ python -m unittest -v test_game_logic.py test_simulation.py test_coach.py
 - **Reproducibility first** — the same seed and the same weights always replay the same game.
 - **Score conservation** — at the end of every hand, the four scores plus uncollected riichi sticks total exactly 100,000 points. The tests enforce it.
 - **No unmeasured "improvements"** — a tuning change is never claimed to help until it passes both the same-seed A/B comparison and the unseen-seed validation.
-- **No silent auto-tuning** — the AI never rewrites its own weights unconditionally; adoption requires an explicit human action and leaves an audit record.
+- **No unconditional weight changes** — both dashboard approval and scheduled adoption require the hanchan gate and leave an audit record.
 - **Stable log format** — the JSONL record format and public functions are kept backward compatible so old logs stay analyzable.
 
 ## Roadmap
@@ -96,7 +117,7 @@ python -m unittest -v test_game_logic.py test_simulation.py test_coach.py
 - seed固定で再現可能な対局と、ランダムseedで継続するヘッドレス自己対局シミュレーション
 - 判断の記録:手牌・河・点数・ドラ・局面カテゴリ・選択牌・上位候補をJSONLに保存（ローカルには約3.9GBの対局ログが蓄積。容量の都合でリポジトリには含みません）
 - 局面分類:序盤/中盤/終盤 × リーチ圧 × テンパイまでの距離 × 点数位置
-- 検証ゲート付き学習: 東南戦・門前の半荘A/Bで、調整用と未使用seedを分けて検証。平均順位・得点とラス率・放銃局率・終盤聴牌率を確認し、適用は手動。比較結果はJSON保存できます
+- 検証ゲート付き学習: 東南戦・門前の半荘A/Bで、調整用と未使用seedを分けて検証。画面での採用は手動のままです。[定期運転](#auto-learning)ではアプリを開かず毎日自己対局し、検証を通った重みだけを別ブランチに公開。翌回の再検証で悪化が確認された場合は前の重みに戻します
 
 起動方法とテストは上部の Quick start を参照してください。
 

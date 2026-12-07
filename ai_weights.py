@@ -5,9 +5,11 @@ game_logic.py と game_log.py の両方からインポートされ、
 """
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 
-_WEIGHTS_FILE = Path(__file__).parent / "ai_weights.json"
+_PACKAGED_WEIGHTS_FILE = Path(__file__).with_name("ai_weights.json")
+_WEIGHTS_FILE = Path(os.environ.get("MAHJONG_WEIGHTS_FILE", _PACKAGED_WEIGHTS_FILE))
 
 DEFAULT_WEIGHTS: dict = {
     # 牌効率を主軸にしつつ、同シャンテン内で受け入れ・ドラ・安全度を比較する。
