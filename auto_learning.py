@@ -111,7 +111,9 @@ def run_cycle(state_dir: Path, *, run_id: str, self_play_games: int = 12) -> str
 
     print(f"Generating {self_play_games} self-play games", flush=True)
     ai_weights.replace(current)
-    batch = simulation.run_batch(self_play_games, self_play_seed, run_id=run_id, include_records=True)
+    batch = simulation.run_batch(
+        self_play_games, self_play_seed, run_id=run_id, include_records=True, require_complete=True,
+    )
     audit["games"] = batch["games"]
     audit["rounds"] = batch["rounds"]
     if status != "rolled_back":

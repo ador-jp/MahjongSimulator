@@ -19,6 +19,7 @@ from game_logic import (
 )
 
 PLAYERS = ("Player", "CPU1", "CPU2", "CPU3")
+HANCHAN_SAFETY_LIMIT = 64
 ProgressCallback = Callable[[int, int], None]
 
 
@@ -345,7 +346,7 @@ def score_hanchan(seed: int, starting_dealer: str, weights_by_player: dict) -> d
         run_id="hanchan-evaluation",
         game_index=0,
         persist=False,
-        round_limit=64,
+        round_limit=HANCHAN_SAFETY_LIMIT,
     )
     ranking = sorted(
         _starting_seat_order(starting_dealer), key=scores.__getitem__, reverse=True,
@@ -377,6 +378,7 @@ def run_batch(
     run_id: str | None = None,
     game_index_start: int = 0,
     include_records: bool = False,
+    require_complete: bool = False,
 ) -> dict:
     """指定半荘数を実行し、保存・分析済みのサマリーを返す。"""
     if games < 1:
@@ -392,15 +394,17 @@ def run_batch(
 
     for local_game_index in range(games):
         game_index = game_index_start + local_game_index
-        hanchan, scores, _ = _play_hanchan(
+        hanchan, scores, complete = _play_hanchan(
             seed_source,
             starting_dealer=PLAYERS[game_index % len(PLAYERS)],
             weights_by_player=weights_by_player,
             run_id=effective_run_id,
             game_index=game_index,
             persist=persist,
-            round_limit=16,
+            round_limit=HANCHAN_SAFETY_LIMIT if require_complete else 16,
         )
+        if require_complete and not complete:
+            raise RuntimeError(f"Self-play hanchan {game_index + 1} reached the safety limit")
         records.extend(hanchan)
         final_scores.append(dict(scores))
         if progress:
