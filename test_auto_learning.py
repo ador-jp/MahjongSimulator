@@ -110,3 +110,22 @@ class AutoLearningTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "do not match"):
             self.cycle("two")
         self.batch.assert_called_once()
+
+    def test_refreshing_the_published_base_does_not_overwrite_manual_weights(self):
+        manual_path = self.root / "manual.json"
+        published_path = self.root / "published.json"
+        with patch.object(ai_weights, "_WEIGHTS_FILE", manual_path), patch.object(
+            ai_weights, "_BASE_WEIGHTS_FILE", published_path
+        ):
+            auto_learning._write_json(published_path, self.candidate)
+            self.assertTrue(ai_weights.load())
+            self.assertEqual(self.candidate, ai_weights.snapshot())
+            ai_weights.update({"acc_norm": 22.0})
+            ai_weights.save()
+            refreshed = {**self.current, "acc_norm": 21.0}
+            auto_learning._write_json(published_path, refreshed)
+            self.assertTrue(ai_weights.load())
+            self.assertEqual(22.0, ai_weights.get()["acc_norm"])
+            manual_path.unlink()
+            self.assertTrue(ai_weights.load())
+            self.assertEqual(refreshed, ai_weights.snapshot())

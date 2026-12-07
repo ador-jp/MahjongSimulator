@@ -55,14 +55,15 @@ python -m unittest discover -v
 - The candidate is only adopted if it passes the same hanchan gate as the dashboard, with 24 matched pairs per split and a fresh unseen split. If every candidate fails, the published weights stay unchanged.
 - The next run compares a newly adopted model against its predecessor on fresh seeds. It rolls back if both splits confirm worse placement or score, or if the same guardrail worsens by at least 2 percentage points in both. The daily decision and model versions are recorded in the `ai-learning-state` branch's history; the job does not change `main`.
 
-To play with the published model once the first run has published it, use this instead of the standard Streamlit startup. It fetches the latest model on each launch into a local file, separate from repository weights:
+To play with the published model once the first run has published it, use this instead of the standard Streamlit startup. It fetches the latest model on each launch. If you manually adopt weights in the dashboard, that local override persists across restarts; remove `.venv/mahjong-model/manual.json` to resume using the published model.
 
 ```sh
 mkdir -p .venv/mahjong-model &&
   curl --fail --silent --show-error --location \
     https://raw.githubusercontent.com/ador-jp/MahjongSimulator/ai-learning-state/ai_weights.json \
-    --output .venv/mahjong-model/ai_weights.json &&
-  MAHJONG_WEIGHTS_FILE="$PWD/.venv/mahjong-model/ai_weights.json" streamlit run app.py
+    --output .venv/mahjong-model/published.json &&
+  MAHJONG_BASE_WEIGHTS_FILE="$PWD/.venv/mahjong-model/published.json" \
+  MAHJONG_WEIGHTS_FILE="$PWD/.venv/mahjong-model/manual.json" streamlit run app.py
 ```
 
 This measures improvement against the previous model under the closed-hand simulator rules, not against real players. It does not guarantee that the AI always improves.
