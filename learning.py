@@ -424,14 +424,24 @@ def _passes_hanchan(result: dict) -> bool:
 def evaluate_hanchan_candidate(
     proposal: dict, *, seed: int, games: int, progress: StageCallback | None = None
 ) -> dict:
-    """起家順を均等にした東南戦で、同一seedの半荘を対応比較する。"""
     if not proposal.get("changes"):
         raise ValueError("proposal has no contextual changes")
+    return evaluate_hanchan_weights(
+        proposal["baseline_weights"], proposal["candidate_weights"],
+        seed=seed, games=games, progress=progress,
+    )
+
+
+def evaluate_hanchan_weights(
+    baseline: dict, candidate: dict, *, seed: int, games: int,
+    progress: StageCallback | None = None,
+) -> dict:
+    """起家順を均等にした東南戦で、同一seedの半荘を対応比較する。"""
     if games < 4 or games % 4:
         raise ValueError("games per split must be a positive multiple of four")
 
-    baseline = copy.deepcopy(proposal["baseline_weights"])
-    candidate = copy.deepcopy(proposal["candidate_weights"])
+    baseline = copy.deepcopy(baseline)
+    candidate = copy.deepcopy(candidate)
     baseline_policy = dict.fromkeys(simulation.PLAYERS, baseline)
     candidate_policy = {**baseline_policy, "Player": candidate}
     seeds = random.Random(seed).sample(range(2**63 - 1), k=games * 2)
@@ -470,16 +480,17 @@ def evaluate_hanchan_candidate(
     }
 
 
+def passed_hanchan_gate(evaluation: dict) -> bool:
+    return (
+        evaluation.get("mode") == "hanchan"
+        and all(evaluation.get(flag) for flag in ("training_passed", "validation_passed", "accepted"))
+        and all(_passes_hanchan(evaluation[split]) for split in ("training", "validation"))
+    )
+
+
 def apply_validated_candidate(evaluation: dict) -> dict | None:
     """半荘の両方の比較を通過した候補だけを永続化する。"""
-    if evaluation.get("mode") != "hanchan":
-        return None
-    if not all(
-        evaluation.get(flag)
-        for flag in ("training_passed", "validation_passed", "accepted")
-    ):
-        return None
-    if not all(_passes_hanchan(evaluation[split]) for split in ("training", "validation")):
+    if not passed_hanchan_gate(evaluation):
         return None
     if ai_weights.snapshot() != evaluation.get("baseline_weights"):
         raise RuntimeError("AI weights changed after evaluation; run A/B evaluation again")

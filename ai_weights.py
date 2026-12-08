@@ -5,9 +5,12 @@ game_logic.py と game_log.py の両方からインポートされ、
 """
 from copy import deepcopy
 import json
+import os
 from pathlib import Path
 
-_WEIGHTS_FILE = Path(__file__).parent / "ai_weights.json"
+_PACKAGED_WEIGHTS_FILE = Path(__file__).with_name("ai_weights.json")
+_WEIGHTS_FILE = Path(os.environ.get("MAHJONG_WEIGHTS_FILE", _PACKAGED_WEIGHTS_FILE))
+_BASE_WEIGHTS_FILE = Path(os.environ.get("MAHJONG_BASE_WEIGHTS_FILE", _PACKAGED_WEIGHTS_FILE))
 
 DEFAULT_WEIGHTS: dict = {
     # 牌効率を主軸にしつつ、同シャンテン内で受け入れ・ドラ・安全度を比較する。
@@ -70,13 +73,13 @@ def update(new_weights: dict) -> None:
 
 
 def load() -> bool:
-    """ai_weights.json から重みを読み込む。存在しない場合はデフォルトを使用。"""
-    if _WEIGHTS_FILE.exists():
+    """手動保存先を優先し、未保存なら公開または同梱の重みを使う。"""
+    for path in dict.fromkeys((_WEIGHTS_FILE, _BASE_WEIGHTS_FILE, _PACKAGED_WEIGHTS_FILE)):
         try:
-            loaded = json.loads(_WEIGHTS_FILE.read_text(encoding="utf-8"))
+            loaded = json.loads(path.read_text(encoding="utf-8"))
             _weights.update({k: v for k, v in loaded.items() if not k.startswith("_")})
             return True
-        except Exception:
+        except (OSError, ValueError, AttributeError):
             pass
     return False
 
@@ -92,7 +95,5 @@ def save() -> None:
 
 def reset_to_default() -> None:
     """デフォルト重みにリセットする"""
-    _weights.clear()
-    _weights.update(deepcopy(DEFAULT_WEIGHTS))
-    if _WEIGHTS_FILE.exists():
-        _WEIGHTS_FILE.unlink()
+    replace(DEFAULT_WEIGHTS)
+    save()

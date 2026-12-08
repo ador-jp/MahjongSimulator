@@ -222,6 +222,17 @@ class SimulationPipelineTests(unittest.TestCase):
             **evaluation, "accepted": True, "training_passed": True, "validation_passed": True,
         }))
 
+    def test_complete_batch_continues_past_sixteen_rounds_and_fails_at_safety_limit(self):
+        repeats = {"result_type": "exhaustive_draw", "decisions": [], "dealer_continues": True}
+        advances = {**repeats, "dealer_continues": False}
+        with patch.object(simulation, "play_round", side_effect=[repeats] * 9 + [advances] * 8):
+            batch = simulation.run_batch(1, 23, persist=False, require_complete=True)
+        self.assertEqual(17, batch["rounds"])
+        with patch.object(simulation, "play_round", return_value=repeats) as play:
+            with self.assertRaisesRegex(RuntimeError, "reached the safety limit"):
+                simulation.run_batch(1, 23, persist=False, require_complete=True)
+        self.assertEqual(simulation.HANCHAN_SAFETY_LIMIT, play.call_count)
+
     def test_half_games_carry_score_pot_and_dealer(self):
         calls = []
 

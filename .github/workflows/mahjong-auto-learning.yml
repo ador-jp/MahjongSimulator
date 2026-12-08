@@ -1,0 +1,63 @@
+name: Mahjong Auto Learning
+
+on:
+  schedule:
+    - cron: '17 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mahjong-auto-learning
+  cancel-in-progress: false
+
+jobs:
+  learn:
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      STATE_BRANCH: ai-learning-state
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: python -m pip install -r requirements-headless.txt
+      - name: Load published state
+        run: |
+          STATE_DIR="$RUNNER_TEMP/mahjong-state"
+          printf 'STATE_DIR=%s\nMAHJONG_DATA_DIR=%s\n' "$STATE_DIR" "$RUNNER_TEMP/mahjong-logs" >> "$GITHUB_ENV"
+          if git ls-remote --exit-code --heads origin "refs/heads/$STATE_BRANCH"; then
+            git fetch --no-tags origin "refs/heads/$STATE_BRANCH"
+            git worktree add --detach "$STATE_DIR" FETCH_HEAD
+          else
+            result=$?
+            if [ "$result" -ne 2 ]; then exit "$result"; fi
+            git worktree add --detach "$STATE_DIR" HEAD
+            git -C "$STATE_DIR" switch --orphan "$STATE_BRANCH"
+          fi
+      - name: Run one self-play learning cycle
+        run: python auto_learning.py --state-dir "$STATE_DIR" --run-id "$GITHUB_RUN_ID"
+      - name: Archive self-play and validation evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mahjong-learning-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.MAHJONG_DATA_DIR }}
+          retention-days: 14
+      - name: Publish validated state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$STATE_DIR"
+          git add -- ai_weights.json state.json cycle.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Learning cycle $GITHUB_RUN_ID"
+          gh auth setup-git --hostname github.com
+          git push origin "HEAD:refs/heads/$STATE_BRANCH"
