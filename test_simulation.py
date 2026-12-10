@@ -257,6 +257,9 @@ class BestMoveRateTests(unittest.TestCase):
         self.assertFalse(tied["is_strictly_best"])
         self.assertNotEqual("7z", tied["best_tile"])
         self.assertEqual(100.0, tied["total_score"])
+        self.assertIn("同順位", tied["message"])
+        self.assertNotIn("スコアでは差があります", tied["message"])
+        self.assertEqual("✅ 良い手", tied["grade"])
 
         best_idx = hand.index(tied["best_tile"])
         best = game_logic.evaluate_discard(hand, best_idx, context=context)
@@ -300,6 +303,36 @@ class BestMoveRateTests(unittest.TestCase):
         self.assertLess(chosen_candidate["safety_raw"], best_candidate["safety_raw"])
 
         self.assertFalse(game_log.is_best_move(dangerous))
+        self.assertIn("表示スコアは同点ですが、AI評価では順位が異なります", dangerous["message"])
+
+    def test_defensive_discard_with_same_rank_counts_despite_different_raw_score(self):
+        hand = "1m 4m 8m 1p 1p 3p 3p 8p 1s 7s 9s 4z 5z 7z".split()
+        context = {
+            "player": "Player",
+            "rivers": {
+                "Player": "6m 6m 6m 6m 2s 2s".split(),
+                "CPU1": "8s 2m 4s 8p 4m 3s".split(),
+                "CPU2": "4p 6p 4p 5m 9p 3z".split(),
+                "CPU3": "2p 2z 7m 3p 5s 7m".split(),
+            },
+            "riichi": {"CPU1": True, "CPU2": True},
+            "wall_count": 59,
+            "dora_indicators": ["9m"],
+            "scores": {"Player": 25000, "CPU1": 24000, "CPU2": 24000, "CPU3": 25000},
+        }
+
+        tied = game_logic.evaluate_discard(hand, hand.index("1s"), context=context)
+
+        self.assertEqual("1m", tied["best_tile"])
+        self.assertFalse(tied["is_strictly_best"])
+        best = tied["all_candidates"][0]
+        chosen = next(c for c in tied["all_candidates"] if c["tile"] == "1s")
+        for key in ("safety_raw", "sh", "weighted_acc"):
+            self.assertEqual(best[key], chosen[key])
+        self.assertNotEqual(tied["best_raw_total"], tied["player_raw_total"])
+        self.assertEqual(tied["best_score"], tied["total_score"])
+        self.assertEqual(1, game_log.count_best_moves([tied]))
+        self.assertIn("同順位", tied["message"])
 
 
 if __name__ == "__main__":

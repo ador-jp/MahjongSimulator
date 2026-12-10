@@ -373,6 +373,12 @@ def _count_weighted_acceptance(hand_13, rivers=None):
     return type_count, weighted_count
 
 
+def _discard_rank_key(candidate, *, defend=False):
+    if defend:
+        return -candidate["safety_raw"], candidate["sh"], -candidate["weighted_acc"]
+    return candidate["sh"], -candidate["raw_total"], -candidate["weighted_acc"]
+
+
 def _evaluate_hand_raw(hand_14, context=None):
     """
     手牌からの各打牌候補を「素スコア」で評価。
@@ -472,7 +478,7 @@ def _evaluate_hand_raw(hand_14, context=None):
             "label": tile_to_label(tile),
         })
 
-    results.sort(key=lambda c: (c["sh"], -c["raw_total"], -c["weighted_acc"], c["idx"]))
+    results.sort(key=lambda c: (*_discard_rank_key(c), c["idx"]))
     return results
 
 
@@ -496,21 +502,16 @@ def _normalize_to_100(candidates):
     return candidates
 
 
-def _evaluate_hand_score(hand_14, context=None):
+def _evaluate_hand_score(hand_14, context=None, *, defend=None):
     """
     手牌から各打牌候補を「AI最善手=100点」で正規化スコアリング。
     守備局面では安全度を第一キーにして、表示・実打牌・ログの順位を統一する。
     """
     raw = _evaluate_hand_raw(hand_14, context=context)
-    if _should_defend(hand_14, context):
-        raw.sort(
-            key=lambda candidate: (
-                -candidate["safety_raw"],
-                candidate["sh"],
-                -candidate["weighted_acc"],
-                candidate["idx"],
-            )
-        )
+    if defend is None:
+        defend = _should_defend(hand_14, context)
+    if defend:
+        raw.sort(key=lambda c: (*_discard_rank_key(c, defend=True), c["idx"]))
     return _normalize_to_100(raw)
 
 
@@ -981,7 +982,8 @@ def evaluate_discard(hand_14, player_discard_idx, context=None):
     """
     プレイヤーの打牌を評価。AI最善手=100点での相対スコアで返す。
     """
-    all_candidates = _evaluate_hand_score(hand_14, context=context)
+    defend = _should_defend(hand_14, context)
+    all_candidates = _evaluate_hand_score(hand_14, context=context, defend=defend)
     if not all_candidates:
         return {"grade": "—", "message": "評価できません。", "is_strictly_best": False}
 
@@ -1004,6 +1006,9 @@ def evaluate_discard(hand_14, player_discard_idx, context=None):
     best_tile_label = tile_to_label(best_tile)
 
     is_strictly_best = (player_discard_idx == best_idx)
+    is_tied_best = not is_strictly_best and (
+        _discard_rank_key(player_cand, defend=defend) == _discard_rank_key(best, defend=defend)
+    )
 
     rivers = context.get("rivers") if context else None
     player_name = context.get("player") if context else "Player"
@@ -1024,14 +1029,21 @@ def evaluate_discard(hand_14, player_discard_idx, context=None):
         grade = "❌ 悪手"
 
     # メッセージ
+    same_display_score = f"{player_score:.0f}" == f"{best_score:.0f}"
     if is_strictly_best:
         message = (
             f"AIも **[{player_tile_label}]** を選びます（スコア: **100/100点**）。\n\n"
             f"**状況分析:** {player_situation}"
         )
-    elif diff_sh == 0:
+    elif diff_sh == 0 or same_display_score:
+        if is_tied_best:
+            comparison = f"シャンテン数は同じ（{player_sh}）で、AI評価でも同順位です。"
+        elif same_display_score:
+            comparison = "表示スコアは同点ですが、AI評価では順位が異なります。"
+        else:
+            comparison = f"シャンテン数は同じ（{player_sh}）ですが、スコアでは差があります。"
         message = (
-            f"シャンテン数は同じ（{player_sh}）ですが、スコアでは差があります。\n\n"
+            f"{comparison}\n\n"
             f"- あなた: **[{player_tile_label}]** — **{player_score:.0f}/100点** — {player_situation}\n\n"
             f"- AI推奨: **[{best_tile_label}]** — **100/100点** — {best_situation}"
         )
@@ -1065,6 +1077,7 @@ def evaluate_discard(hand_14, player_discard_idx, context=None):
         "best_shanten": best_sh,
         "is_optimal": (diff_sh == 0),
         "is_strictly_best": is_strictly_best,
+        "is_tied_best": is_tied_best,
         "player_tile_label": player_tile_label,
         "best_tile_label": best_tile_label,
         "player_acceptance": player_cand["acc"],
