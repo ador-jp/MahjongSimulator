@@ -74,6 +74,14 @@ def _decision_snapshot(
     }
 
 
+def is_best_move(eval_result: dict) -> bool:
+    return eval_result.get("is_strictly_best", False) or eval_result.get("is_tied_best", False)
+
+
+def count_best_moves(eval_results: list) -> int:
+    return sum(1 for eval_result in eval_results if is_best_move(eval_result))
+
+
 def make_player_decision(
     round_number: int,
     turn_count: int,

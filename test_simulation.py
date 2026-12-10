@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import ai_weights
 import game_log
+import game_logic
 import learning
 import simulation
 
@@ -325,6 +326,107 @@ class SimulationPipelineTests(unittest.TestCase):
 
         self.assertEqual(1000, result["score_delta"])
         self.assertEqual(2, result["placement"])
+
+
+class BestMoveRateTests(unittest.TestCase):
+    def test_discard_tied_with_ai_top_score_counts_as_best_move(self):
+        hand = [
+            "1m", "2m", "3m", "4p", "5p", "6p", "7s",
+            "8s", "9s", "2m", "3m", "5s", "1z", "7z",
+        ]
+        context = {
+            "player": "Player",
+            "rivers": {},
+            "riichi": {},
+            "wall_count": 60,
+            "scores": {
+                "Player": 25000,
+                "CPU1": 25000,
+                "CPU2": 25000,
+                "CPU3": 25000,
+            },
+        }
+        chun_idx = hand.index("7z")
+        tied = game_logic.evaluate_discard(hand, chun_idx, context=context)
+        self.assertFalse(tied["is_strictly_best"])
+        self.assertNotEqual("7z", tied["best_tile"])
+        self.assertEqual(100.0, tied["total_score"])
+        self.assertIn("同順位", tied["message"])
+        self.assertNotIn("スコアでは差があります", tied["message"])
+        self.assertEqual("✅ 良い手", tied["grade"])
+
+        best_idx = hand.index(tied["best_tile"])
+        best = game_logic.evaluate_discard(hand, best_idx, context=context)
+        worse = game_logic.evaluate_discard(hand, hand.index("2m"), context=context)
+        self.assertLess(worse["total_score"], 100.0)
+
+        self.assertTrue(game_log.is_best_move(tied))
+        self.assertTrue(game_log.is_best_move(best))
+        self.assertFalse(game_log.is_best_move(worse))
+        self.assertFalse(game_log.is_best_move({"grade": "—", "is_strictly_best": False}))
+        self.assertEqual(2, game_log.count_best_moves([tied, best, worse]))
+
+    def test_dangerous_discard_rounded_to_100_in_defense_is_not_best_move(self):
+        hand = [
+            "6z", "7s", "2p", "8p", "1p", "3s", "8s",
+            "2z", "5m", "2m", "9s", "7p", "1s", "8m",
+        ]
+        context = {
+            "player": "Player",
+            "rivers": {
+                "CPU1": ["4m", "9p", "1z"],
+                "CPU2": ["2m", "4p", "9m"],
+                "CPU3": [],
+            },
+            "riichi": {"CPU1": True, "CPU2": True},
+            "wall_count": 40,
+            "scores": {
+                "Player": 25000,
+                "CPU1": 24000,
+                "CPU2": 24000,
+                "CPU3": 25000,
+            },
+        }
+        dangerous = game_logic.evaluate_discard(hand, hand.index("6z"), context=context)
+        self.assertFalse(dangerous["is_strictly_best"])
+        self.assertEqual(100.0, dangerous["total_score"])
+        best_candidate = dangerous["all_candidates"][0]
+        chosen_candidate = next(
+            c for c in dangerous["all_candidates"] if c["tile"] == "6z"
+        )
+        self.assertLess(chosen_candidate["safety_raw"], best_candidate["safety_raw"])
+
+        self.assertFalse(game_log.is_best_move(dangerous))
+        self.assertIn("表示スコアは同点ですが、AI評価では順位が異なります", dangerous["message"])
+
+    def test_defensive_discard_with_same_rank_counts_despite_different_raw_score(self):
+        hand = "1m 4m 8m 1p 1p 3p 3p 8p 1s 7s 9s 4z 5z 7z".split()
+        context = {
+            "player": "Player",
+            "rivers": {
+                "Player": "6m 6m 6m 6m 2s 2s".split(),
+                "CPU1": "8s 2m 4s 8p 4m 3s".split(),
+                "CPU2": "4p 6p 4p 5m 9p 3z".split(),
+                "CPU3": "2p 2z 7m 3p 5s 7m".split(),
+            },
+            "riichi": {"CPU1": True, "CPU2": True},
+            "wall_count": 59,
+            "dora_indicators": ["9m"],
+            "scores": {"Player": 25000, "CPU1": 24000, "CPU2": 24000, "CPU3": 25000},
+        }
+
+        tied = game_logic.evaluate_discard(hand, hand.index("1s"), context=context)
+
+        self.assertEqual("1m", tied["best_tile"])
+        self.assertFalse(tied["is_strictly_best"])
+        best = tied["all_candidates"][0]
+        chosen = next(c for c in tied["all_candidates"] if c["tile"] == "1s")
+        for key in ("safety_raw", "sh", "weighted_acc"):
+            self.assertEqual(best[key], chosen[key])
+        self.assertNotEqual(tied["best_raw_total"], tied["player_raw_total"])
+        self.assertEqual(tied["best_score"], tied["total_score"])
+        self.assertEqual(1, game_log.count_best_moves([tied]))
+        self.assertIn("同順位", tied["message"])
 
 
 if __name__ == "__main__":
