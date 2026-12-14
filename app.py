@@ -676,13 +676,14 @@ for p in PLAYER_ORDER:
     st.sidebar.markdown(f"{emoji} **{p}**{marker}: {GS['scores'][p]:,} 点")
 
 # --- AI評価サマリー ---
-if GS["eval_history"] and show_ai_eval:
+eval_history = GS["eval_history"]
+if eval_history and show_ai_eval:
     st.sidebar.markdown("---")
     st.sidebar.markdown("### 📊 AI評価サマリー")
-    best_moves = game_log.count_best_moves(GS["eval_history"])
-    total = len(GS["eval_history"])
-    rate = (best_moves / total * 100) if total > 0 else 0
-    avg_score = sum(e.get("total_score", 0) for e in GS["eval_history"]) / total if total > 0 else 0
+    best_moves = game_log.count_best_moves(eval_history)
+    total = len(eval_history)
+    rate = best_moves / total * 100
+    avg_score = sum(e.get("total_score", 0) for e in eval_history) / total
     st.sidebar.markdown(f"最善手率: **{rate:.0f}%** ({best_moves}/{total})")
     st.sidebar.markdown(f"平均スコア: **{avg_score:.1f}** /100点")
 
