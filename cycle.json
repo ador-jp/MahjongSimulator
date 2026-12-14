@@ -1,11 +1,11 @@
 {
-  "run_id": "49078798894",
+  "run_id": "49231935844",
   "before": "33dde2eae6bfb556cf1eb51f04b05210558f126b67145265ee9dbcc893daa16a",
-  "self_play_seed": 3800333012711342434,
+  "self_play_seed": 463872710429519096,
   "games": 12,
-  "rounds": 145,
+  "rounds": 132,
   "evaluation": {
-    "seed": 6593342953356665451,
+    "seed": 3038492244597647825,
     "rules": "closed-hand-east-south-v1",
     "code_sha256": "e437940dba7ff43b3f55ea8e079c84e10f76c4b19c5ac66f75c1e77382fc5b5e",
     "accepted": false,
@@ -13,67 +13,67 @@
       "games": 24,
       "complete": true,
       "baseline": {
-        "average_placement": 2.75,
-        "average_score_delta": -2050,
-        "last_place_rate": 25.0,
-        "total_rounds": 284,
-        "ron_dealt_rate": 11.619718309859154,
-        "late_tenpai_rate": 34.901625320787
+        "average_placement": 2.5,
+        "average_score_delta": 2191.6666666666665,
+        "last_place_rate": 29.166666666666668,
+        "total_rounds": 276,
+        "ron_dealt_rate": 9.782608695652174,
+        "late_tenpai_rate": 33.08026030368764
       },
       "candidate": {
-        "average_placement": 2.75,
-        "average_score_delta": -2120.8333333333335,
-        "last_place_rate": 25.0,
-        "total_rounds": 284,
-        "ron_dealt_rate": 11.619718309859154,
-        "late_tenpai_rate": 35.07271171941831
+        "average_placement": 2.5,
+        "average_score_delta": 2191.6666666666665,
+        "last_place_rate": 29.166666666666668,
+        "total_rounds": 276,
+        "ron_dealt_rate": 9.782608695652174,
+        "late_tenpai_rate": 33.08026030368764
       },
       "placement_gain": 0,
       "placement_ci95": [
         0,
         0
       ],
-      "score_gain": -70.83333333333333,
+      "score_gain": 0,
       "score_ci95": [
-        -250,
-        37.5
+        0,
+        0
       ],
       "last_place_rate_change": 0.0,
       "deal_in_rate_change": 0.0,
-      "late_tenpai_rate_change": 0.17108639863131003
+      "late_tenpai_rate_change": 0.0
     },
     "validation": {
       "games": 24,
       "complete": true,
       "baseline": {
-        "average_placement": 2.6666666666666665,
-        "average_score_delta": -616.6666666666666,
-        "last_place_rate": 29.166666666666668,
-        "total_rounds": 274,
-        "ron_dealt_rate": 13.86861313868613,
-        "late_tenpai_rate": 28.47082494969819
+        "average_placement": 2.2083333333333335,
+        "average_score_delta": 2295.8333333333335,
+        "last_place_rate": 12.5,
+        "total_rounds": 277,
+        "ron_dealt_rate": 11.913357400722022,
+        "late_tenpai_rate": 33.016877637130804
       },
       "candidate": {
-        "average_placement": 2.6666666666666665,
-        "average_score_delta": -575,
-        "last_place_rate": 29.166666666666668,
-        "total_rounds": 274,
-        "ron_dealt_rate": 13.503649635036496,
-        "late_tenpai_rate": 28.44221105527638
+        "average_placement": 2.2083333333333335,
+        "average_score_delta": 2295.8333333333335,
+        "last_place_rate": 12.5,
+        "total_rounds": 277,
+        "ron_dealt_rate": 11.913357400722022,
+        "late_tenpai_rate": 33.016877637130804
       },
       "placement_gain": 0,
       "placement_ci95": [
         0,
         0
       ],
-      "score_gain": 41.666666666666664,
+      "score_gain": 0,
       "score_ci95": [
         0,
-        125
+        0
       ],
       "last_place_rate_change": 0.0,
-      "deal_in_rate_change": -0.36496350364963526,
-      "late_tenpai_rate_change": -0.028613894421809505
+      "deal_in_rate_change": 0.0,
+      "late_tenpai_rate_change": 0.0
     }
   },
   "changes": [
@@ -85,33 +85,9 @@
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃13件、放銃牌平均安全度20.3"
+        "放銃18件、放銃牌平均安全度18.8"
       ],
-      "sample_size": 282
-    },
-    {
-      "context_key": "middle:one_riichi:one_shanten:close",
-      "label": "中盤 / 1軒リーチ / 1シャンテン / 接戦",
-      "profile": {
-        "safety_base": 0.08,
-        "safety_per_riichi": 0.2
-      },
-      "reasons": [
-        "放銃10件、放銃牌平均安全度24.4"
-      ],
-      "sample_size": 340
-    },
-    {
-      "context_key": "late:multi_riichi:two_plus:close",
-      "label": "終盤 / 複数リーチ / 2シャンテン以上 / 接戦",
-      "profile": {
-        "safety_base": 0.08,
-        "safety_per_riichi": 0.2
-      },
-      "reasons": [
-        "放銃9件、放銃牌平均安全度31.6"
-      ],
-      "sample_size": 179
+      "sample_size": 268
     },
     {
       "context_key": "middle:one_riichi:tenpai:close",
@@ -121,9 +97,9 @@
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃7件、放銃牌平均安全度16.0"
+        "放銃11件、放銃牌平均安全度19.4"
       ],
-      "sample_size": 142
+      "sample_size": 162
     },
     {
       "context_key": "late:one_riichi:one_shanten:close",
@@ -133,9 +109,9 @@
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃4件、放銃牌平均安全度42.8"
+        "放銃10件、放銃牌平均安全度25.1"
       ],
-      "sample_size": 195
+      "sample_size": 211
     },
     {
       "context_key": "late:multi_riichi:one_shanten:close",
@@ -145,33 +121,9 @@
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃4件、放銃牌平均安全度32.5"
+        "放銃8件、放銃牌平均安全度29.8"
       ],
-      "sample_size": 116
-    },
-    {
-      "context_key": "middle:one_riichi:two_plus:close",
-      "label": "中盤 / 1軒リーチ / 2シャンテン以上 / 接戦",
-      "profile": {
-        "safety_base": 0.08,
-        "safety_per_riichi": 0.2
-      },
-      "reasons": [
-        "放銃3件、放銃牌平均安全度38.3"
-      ],
-      "sample_size": 306
-    },
-    {
-      "context_key": "early:one_riichi:two_plus:close",
-      "label": "序盤 / 1軒リーチ / 2シャンテン以上 / 接戦",
-      "profile": {
-        "safety_base": 0.08,
-        "safety_per_riichi": 0.2
-      },
-      "reasons": [
-        "放銃3件、放銃牌平均安全度25.7"
-      ],
-      "sample_size": 93
+      "sample_size": 124
     },
     {
       "context_key": "late:multi_riichi:tenpai:close",
@@ -181,21 +133,21 @@
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃3件、放銃牌平均安全度25.7"
+        "放銃7件、放銃牌平均安全度39.3"
       ],
-      "sample_size": 29
+      "sample_size": 57
     },
     {
-      "context_key": "late:one_riichi:tenpai:trailing",
-      "label": "終盤 / 1軒リーチ / テンパイ / ビハインド",
+      "context_key": "middle:one_riichi:one_shanten:close",
+      "label": "中盤 / 1軒リーチ / 1シャンテン / 接戦",
       "profile": {
         "safety_base": 0.08,
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃3件、放銃牌平均安全度28.0"
+        "放銃4件、放銃牌平均安全度24.8"
       ],
-      "sample_size": 28
+      "sample_size": 323
     },
     {
       "context_key": "late:one_riichi:tenpai:leading",
@@ -205,9 +157,33 @@
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃2件、放銃牌平均安全度22.0"
+        "放銃3件、放銃牌平均安全度21.3"
       ],
-      "sample_size": 49
+      "sample_size": 37
+    },
+    {
+      "context_key": "middle:one_riichi:two_plus:close",
+      "label": "中盤 / 1軒リーチ / 2シャンテン以上 / 接戦",
+      "profile": {
+        "safety_base": 0.08,
+        "safety_per_riichi": 0.2
+      },
+      "reasons": [
+        "放銃2件、放銃牌平均安全度31.0"
+      ],
+      "sample_size": 277
+    },
+    {
+      "context_key": "early:one_riichi:two_plus:close",
+      "label": "序盤 / 1軒リーチ / 2シャンテン以上 / 接戦",
+      "profile": {
+        "safety_base": 0.08,
+        "safety_per_riichi": 0.2
+      },
+      "reasons": [
+        "放銃2件、放銃牌平均安全度31.0"
+      ],
+      "sample_size": 97
     },
     {
       "context_key": "middle:one_riichi:one_shanten:leading",
@@ -217,9 +193,21 @@
         "safety_per_riichi": 0.2
       },
       "reasons": [
-        "放銃2件、放銃牌平均安全度31.0"
+        "放銃2件、放銃牌平均安全度27.0"
       ],
-      "sample_size": 39
+      "sample_size": 37
+    },
+    {
+      "context_key": "late:one_riichi:one_shanten:leading",
+      "label": "終盤 / 1軒リーチ / 1シャンテン / リード",
+      "profile": {
+        "safety_base": 0.08,
+        "safety_per_riichi": 0.2
+      },
+      "reasons": [
+        "放銃2件、放銃牌平均安全度27.0"
+      ],
+      "sample_size": 22
     },
     {
       "context_key": "late:no_riichi:two_plus:close",
@@ -228,9 +216,9 @@
         "acc_norm": 23.0
       },
       "reasons": [
-        "流局局面比率90.0%、平均2.0シャンテン"
+        "流局局面比率58.6%、平均2.2シャンテン"
       ],
-      "sample_size": 30
+      "sample_size": 29
     }
   ],
   "status": "rejected",
